@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Satwik Vault — Personal Notes, Photos &amp; Videos</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .pin-dot {
+      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .pin-dot.filled {
+      transform: scale(1.15);
+      background-color: #4f46e5;
+      border-color: #4f46e5;
+    }
+    .shake {
+      animation: shake 0.35s ease;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm font-medium shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 flex items-center gap-2 max-w-[90vw]">
+    <span id="toast-text"></span>
+  </div>
+
+  <!-- Lock Screen -->
+  <div id="lock-screen" class="flex-1 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-7 shadow-2xl text-center">
+      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+        <i data-lucide="shield-lock" class="w-7 h-7"></i>
+      </div>
+      <h1 class="text-2xl font-bold tracking-tight text-white">Satwik Vault</h1>
+      <p class="text-sm text-slate-400 mt-1">Apna 4-digit PIN daal kar unlock karein</p>
+
+      <div id="pin-dots" class="flex items-center justify-center gap-4 my-6">
+        <div class="pin-dot w-4 h-4 rounded-full border-2 border-slate-600"></div>
+        <div class="pin-dot w-4 h-4 rounded-full border-2 border-slate-600"></div>
+        <div class="pin-dot w-4 h-4 rounded-full border-2 border-slate-600"></div>
+        <div class="pin-dot w-4 h-4 rounded-full border-2 border-slate-600"></div>
+      </div>
+
+      <p id="pin-error" class="text-xs text-rose-400 h-4 mb-3"></p>
+
+      <div class="grid grid-cols-3 gap-3 max-w-[260px] mx-auto">
+        <button data-key="1" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">1</button>
+        <button data-key="2" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">2</button>
+        <button data-key="3" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">3</button>
+        <button data-key="4" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">4</button>
+        <button data-key="5" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">5</button>
+        <button data-key="6" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">6</button>
+        <button data-key="7" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">7</button>
+        <button data-key="8" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">8</button>
+        <button data-key="9" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">9</button>
+        <button id="pin-clear" class="h-14 rounded-2xl bg-slate-800/40 hover:bg-slate-800 active:scale-95 transition text-xs font-medium text-slate-400">Clear</button>
+        <button data-key="0" class="pin-btn h-14 rounded-2xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-xl font-semibold">0</button>
+        <button id="pin-back" class="h-14 rounded-2xl bg-slate-800/40 hover:bg-slate-800 active:scale-95 transition flex items-center justify-center text-slate-300" aria-label="Backspace">
+          <i data-lucide="delete" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p id="lock-hint" class="text-xs text-slate-500 mt-5">Default PIN: <span class="font-mono text-indigo-300">1234</span> (Settings se badal sakte hain)</p>
+    </div>
+  </div>
+
+  <!-- Main App (hidden until unlocked) -->
+  <div id="vault-app" class="hidden flex-1 flex flex-col">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-20 bg-slate-950/90 backdrop-blur border-b border-slate-800/80">
+      <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white">
+            <i data-lucide="lock-open" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-bold leading-tight text-white">Satwik Vault</h2>
+            <p class="text-[11px] text-emerald-400 leading-tight">Unlocked • Step 3 (Folders &amp; Privacy)</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="privacy-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition" title="Privacy Policy">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Privacy</span>
+          </button>
+          <button id="settings-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition" title="PIN Settings">
+            <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">PIN Settings</span>
+          </button>
+          <button id="lock-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+            Lock Karein
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="max-w-4xl mx-auto px-4 flex gap-1 overflow-x-auto">
+        <button data-tab="notes" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-indigo-500 text-white whitespace-nowrap inline-flex items-center gap-1.5">
+          <i data-lucide="notebook-pen" class="w-4 h-4"></i>
+          Notes <span id="notes-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+        </button>
+        <button data-tab="media" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap inline-flex items-center gap-1.5">
+          <i data-lucide="image" class="w-4 h-4"></i>
+          Photos &amp; Videos <span id="media-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+        </button>
+        <button data-tab="access" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap inline-flex items-center gap-1.5">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          Access List <span id="access-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Content -->
+    <main class="max-w-4xl w-full mx-auto px-4 py-6 flex-1">
+
+      <!-- Notes Tab -->
+      <section id="tab-notes" class="space-y-5">
+        <form id="note-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="note-form-mode" class="text-xs font-medium text-indigo-300">Naya Note Likhein</span>
+            <button id="cancel-edit-btn" type="button" class="hidden text-xs text-slate-400 hover:text-white transition">Cancel Edit</button>
+          </div>
+          <input id="note-title" type="text" placeholder="Note ka title (jaise: Personal Plan)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder-slate-500" required>
+          <textarea id="note-body" rows="3" placeholder="Apna private note yahan likhein..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder-slate-500 resize-none" required></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <label for="note-category" class="text-xs text-slate-400">Folder:</label>
+              <select id="note-category" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-xs text-white">
+                <option value="Personal">Personal</option>
+                <option value="Family">Family</option>
+                <option value="Work">Work</option>
+                <option value="Shared">Shared</option>
+              </select>
+            </div>
+            <button id="note-submit-btn" type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span id="note-submit-label">Note Save Karein</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Note Folder Filters -->
+        <div id="note-filters" class="flex flex-wrap gap-2">
+          <button type="button" data-note-filter="All" class="note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white transition">All</button>
+          <button type="button" data-note-filter="Personal" class="note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Personal</button>
+          <button type="button" data-note-filter="Family" class="note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Family</button>
+          <button type="button" data-note-filter="Work" class="note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Work</button>
+          <button type="button" data-note-filter="Shared" class="note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Shared</button>
+        </div>
+
+        <!-- Search Notes -->
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="note-search" type="search" placeholder="Notes search karein (title ya text)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder-slate-500">
+        </div>
+
+        <div id="notes-list" class="grid sm:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- Photos & Videos Tab -->
+      <section id="tab-media" class="hidden space-y-5">
+        <div class="bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-6 text-center">
+          <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-600/15 text-indigo-400 flex items-center justify-center">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-white">Apni photo ya video add karein</h3>
+          <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">Kisi bhi photo/video par click karke full-screen me dekhein. Files kahin internet par upload nahi hoti.</p>
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <select id="media-category" class="px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-xs text-white" aria-label="Media folder">
+              <option value="Personal">Folder: Personal</option>
+              <option value="Family">Folder: Family</option>
+              <option value="Documents">Folder: Documents</option>
+              <option value="Shared">Folder: Shared</option>
+            </select>
+            <label class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white cursor-pointer transition">
+              <i data-lucide="folder-plus" class="w-4 h-4"></i>
+              Photo / Video Chunein
+              <input id="media-input" type="file" accept="image/*,video/*" multiple class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <!-- Media Folder Filters -->
+        <div id="media-filters" class="flex flex-wrap gap-2">
+          <button type="button" data-media-filter="All" class="media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white transition">All</button>
+          <button type="button" data-media-filter="Personal" class="media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Personal</button>
+          <button type="button" data-media-filter="Family" class="media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Family</button>
+          <button type="button" data-media-filter="Documents" class="media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Documents</button>
+          <button type="button" data-media-filter="Shared" class="media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition">Shared</button>
+        </div>
+
+        <div id="media-list" class="grid sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- Access List Tab -->
+      <section id="tab-access" class="hidden space-y-5">
+        <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex items-start gap-3">
+          <i data-lucide="info" class="w-5 h-5 text-amber-400 shrink-0 mt-0.5"></i>
+          <div class="text-xs text-amber-100/90 leading-relaxed">
+            <strong class="font-semibold text-amber-300">Note (Step 1 Demo):</strong> Yahan aap un logon ki list bana sakte hain jinko aap access dena chahte hain. Abhi yeh sirf UI demo hai — asli password login aur dusre logon ko real access dene ke liye hum next steps me ek secure cloud backend (jaise <strong>Firebase</strong> ya <strong>Supabase</strong>) connect karenge.
+          </div>
+        </div>
+
+        <form id="access-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row gap-3">
+          <input id="access-name" type="text" placeholder="Naam (jaise: Rahul)" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder-slate-500" required>
+          <input id="access-email" type="email" placeholder="Email address" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder-slate-500" required>
+          <select id="access-role" class="px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white">
+            <option value="Sirf Dekh Sakte Hain">Sirf Dekh Sakte Hain</option>
+            <option value="Edit Bhi Kar Sakte Hain">Edit Bhi Kar Sakte Hain</option>
+          </select>
+          <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white whitespace-nowrap transition">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            Add Karein
+          </button>
+        </form>
+
+        <div id="access-list" class="space-y-2.5"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- PIN Settings Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="key-round" class="w-4 h-4 text-indigo-400"></i>
+          Vault PIN Badlein
+        </h3>
+        <button id="close-settings-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="pin-change-form" class="space-y-3">
+        <div>
+          <label for="current-pin-input" class="block text-xs text-slate-400 mb-1">Purana 4-digit PIN</label>
+          <input id="current-pin-input" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white tracking-widest" required>
+        </div>
+        <div>
+          <label for="new-pin-input" class="block text-xs text-slate-400 mb-1">Naya 4-digit PIN</label>
+          <input id="new-pin-input" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white tracking-widest" required>
+        </div>
+        <div>
+          <label for="confirm-pin-input" class="block text-xs text-slate-400 mb-1">Naya PIN Dobara Daalein</label>
+          <input id="confirm-pin-input" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none text-sm text-white tracking-widest" required>
+        </div>
+        <p id="pin-change-error" class="text-xs text-rose-400 min-h-[1rem]"></p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition">
+          Naya PIN Save Karein
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Full-Screen Media Viewer (Lightbox) -->
+  <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col p-4">
+    <div class="flex items-center justify-between gap-3 mb-3 max-w-5xl w-full mx-auto">
+      <p id="lightbox-title" class="text-sm font-medium text-slate-200 truncate"></p>
+      <button id="close-lightbox-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white transition shrink-0">
+        <i data-lucide="x" class="w-4 h-4"></i>
+        Band Karein
+      </button>
+    </div>
+    <div id="lightbox-content" class="flex-1 flex items-center justify-center max-w-5xl w-full mx-auto overflow-hidden"></div>
+  </div>
+
+  <!-- Privacy Policy Modal (Play Store Ready Draft) -->
+  <div id="privacy-modal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between gap-2 sticky top-0 bg-slate-900 pb-2 border-b border-slate-800">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+          Privacy Policy — Satwik Vault
+        </h3>
+        <button id="close-privacy-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <p><strong class="text-white">1. Aapka Data, Aapka Control:</strong> Is current prototype version me aapke notes aur access list sirf aapke apne device/browser ke local storage me save hote hain. Photos aur videos kahin server par upload nahi hoti.</p>
+        <p><strong class="text-white">2. Access &amp; Sharing:</strong> Real cloud version (Firebase) connect hone ke baad har file sirf aapke account se linked rahegi. Sirf wahi emails data dekh ya edit kar payengi jinhe aap khud permission denge.</p>
+        <p><strong class="text-white">3. Koi Third-Party Ads Ya Tracking Nahi:</strong> Satwik Vault aapka personal data kisi ad company ya third party ko nahi bechta.</p>
+        <p><strong class="text-white">4. Data Delete Karne Ka Haq:</strong> Aap kabhi bhi apne notes, photos, videos ya kisi user ka access turant delete kar sakte hain. Play Store release me in-app account deletion option bhi diya jayega.</p>
+        <p class="text-[11px] text-slate-500 pt-1">Note: Yeh draft Play Store submission se pehle aapke real contact email aur live hosted URL par lagaya jayega.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_PIN = '1234';
+    const STORAGE_KEY_PIN = 'mera_vault_pin_v1';
+    const STORAGE_KEY_NOTES = 'mera_vault_notes_v1';
+    const STORAGE_KEY_ACCESS = 'mera_vault_access_v1';
+
+    let vaultPin = DEFAULT_PIN;
+    let enteredPin = '';
+    let notes = [];
+    let editingNoteId = null;
+    let noteSearchQuery = '';
+    let activeNoteFilter = 'All';
+    let mediaItems = []; // In-memory object URLs for current session
+    let activeMediaFilter = 'All';
+    let accessList = [];
+    let toastTimer = null;
+
+    function safeLoad(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSave(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Storage unavailable
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = message;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // Initial data
+    const savedPin = safeLoad(STORAGE_KEY_PIN, DEFAULT_PIN);
+    vaultPin = (typeof savedPin === 'string' && /^\d{4}$/.test(savedPin)) ? savedPin : DEFAULT_PIN;
+    if (vaultPin !== DEFAULT_PIN) {
+      document.getElementById('lock-hint').textContent = 'Apna custom 4-digit PIN daal kar unlock karein.';
+    }
+    notes = safeLoad(STORAGE_KEY_NOTES, [
+      {
+        id: 'welcome-note',
+        title: 'Satwik Vault me swagat hai!',
+        category: 'Personal',
+        body: 'Yeh aapke app ka pehla working version hai. Aap naye notes save kar sakte hain, apne phone/computer se photos & videos add karke preview kar sakte hain, aur Access List me trusted logon ko add kar sakte hain.',
+        createdAt: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      }
+    ]);
+    accessList = safeLoad(STORAGE_KEY_ACCESS, []);
+
+    // PIN Screen logic
+    const pinDots = document.querySelectorAll('.pin-dot');
+    const pinDotsWrap = document.getElementById('pin-dots');
+    const pinError = document.getElementById('pin-error');
+    const lockScreen = document.getElementById('lock-screen');
+    const vaultApp = document.getElementById('vault-app');
+
+    function updatePinDots() {
+      pinDots.forEach((dot, i) => {
+        dot.classList.toggle('filled', i < enteredPin.length);
+      });
+    }
+
+    function checkPin() {
+      if (enteredPin === vaultPin) {
+        pinError.textContent = '';
+        lockScreen.classList.add('hidden');
+        vaultApp.classList.remove('hidden');
+        enteredPin = '';
+        updatePinDots();
+        showToast('Vault unlock ho gaya!');
+        renderAll();
+      } else {
+        pinError.textContent = vaultPin === DEFAULT_PIN
+          ? 'Galat PIN! Default PIN 1234 hai.'
+          : 'Galat PIN! Apna custom 4-digit PIN daalein.';
+        pinDotsWrap.classList.remove('shake');
+        void pinDotsWrap.offsetWidth;
+        pinDotsWrap.classList.add('shake');
+        setTimeout(() => {
+          enteredPin = '';
+          updatePinDots();
+        }, 300);
+      }
+    }
+
+    document.querySelectorAll('.pin-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (enteredPin.length >= 4) return;
+        enteredPin += btn.dataset.key;
+        pinError.textContent = '';
+        updatePinDots();
+        if (enteredPin.length === 4) {
+          setTimeout(checkPin, 120);
+        }
+      });
+    });
+
+    document.getElementById('pin-clear').addEventListener('click', () => {
+      enteredPin = '';
+      pinError.textContent = '';
+      updatePinDots();
+    });
+
+    document.getElementById('pin-back').addEventListener('click', () => {
+      enteredPin = enteredPin.slice(0, -1);
+      pinError.textContent = '';
+      updatePinDots();
+    });
+
+    document.getElementById('lock-btn').addEventListener('click', () => {
+      vaultApp.classList.add('hidden');
+      lockScreen.classList.remove('hidden');
+      enteredPin = '';
+      pinError.textContent = '';
+      updatePinDots();
+      showToast('Vault lock ho gaya.');
+    });
+
+    // Keyboard support for PIN screen
+    document.addEventListener('keydown', (e) => {
+      if (lockScreen.classList.contains('hidden')) return;
+      if (/^[0-9]$/.test(e.key) && enteredPin.length < 4) {
+        enteredPin += e.key;
+        pinError.textContent = '';
+        updatePinDots();
+        if (enteredPin.length === 4) setTimeout(checkPin, 120);
+      } else if (e.key === 'Backspace') {
+        enteredPin = enteredPin.slice(0, -1);
+        pinError.textContent = '';
+        updatePinDots();
+      }
+    });
+
+    // Tabs
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const sections = {
+      notes: document.getElementById('tab-notes'),
+      media: document.getElementById('tab-media'),
+      access: document.getElementById('tab-access')
+    };
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => {
+          const active = b.dataset.tab === target;
+          b.classList.toggle('border-indigo-500', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('border-transparent', !active);
+          b.classList.toggle('text-slate-400', !active);
+        });
+        Object.entries(sections).forEach(([key, el]) => {
+          el.classList.toggle('hidden', key !== target);
+        });
+      });
+    });
+
+    // HTML escaper
+    function esc(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function resetNoteForm() {
+      editingNoteId = null;
+      document.getElementById('note-title').value = '';
+      document.getElementById('note-body').value = '';
+      document.getElementById('note-category').value = 'Personal';
+      document.getElementById('note-form-mode').textContent = 'Naya Note Likhein';
+      document.getElementById('note-submit-label').textContent = 'Note Save Karein';
+      document.getElementById('cancel-edit-btn').classList.add('hidden');
+    }
+
+    document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+      resetNoteForm();
+      showToast('Edit cancel ho gaya.');
+    });
+
+    document.querySelectorAll('.note-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeNoteFilter = btn.dataset.noteFilter;
+        document.querySelectorAll('.note-filter-btn').forEach(b => {
+          const active = b.dataset.noteFilter === activeNoteFilter;
+          b.className = active
+            ? 'note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white transition'
+            : 'note-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition';
+        });
+        renderNotes();
+      });
+    });
+
+    document.getElementById('note-search').addEventListener('input', (e) => {
+      noteSearchQuery = e.target.value.trim().toLowerCase();
+      renderNotes();
+    });
+
+    // Render Notes
+    function renderNotes() {
+      const container = document.getElementById('notes-list');
+      document.getElementById('notes-count').textContent = notes.length;
+
+      const filteredNotes = notes.filter(n => {
+        const cat = n.category || 'Personal';
+        const matchCat = activeNoteFilter === 'All' || cat === activeNoteFilter;
+        const matchSearch = !noteSearchQuery || n.title.toLowerCase().includes(noteSearchQuery) || n.body.toLowerCase().includes(noteSearchQuery);
+        return matchCat && matchSearch;
+      });
+
+      if (notes.length === 0) {
+        container.innerHTML = `
+          <div class="sm:col-span-2 text-center py-10 text-slate-500 text-sm bg-slate-900/50 border border-slate-800/80 rounded-2xl">
+            Abhi koi note nahi hai. Upar se apna pehla private note save karein!
+          </div>`;
+        return;
+      }
+
+      if (filteredNotes.length === 0) {
+        container.innerHTML = `
+          <div class="sm:col-span-2 text-center py-10 text-slate-500 text-sm bg-slate-900/50 border border-slate-800/80 rounded-2xl">
+            Is folder ya search me abhi koi note nahi hai.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filteredNotes.map(note => `
+        <article class="bg-slate-900 border ${editingNoteId === note.id ? 'border-indigo-500' : 'border-slate-800'} rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-sm font-semibold text-white">${esc(note.title)}</h3>
+              <div class="flex items-center gap-1 shrink-0">
+                <button data-edit-note="${esc(note.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-300 hover:bg-indigo-500/10 transition" title="Edit note">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button data-delete-note="${esc(note.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Delete note">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <p class="text-sm text-slate-300 mt-1.5 whitespace-pre-line leading-relaxed">${esc(note.body)}</p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-indigo-500/15 text-indigo-300">${esc(note.category || 'Personal')}</span>
+            <span class="text-[11px] text-slate-500">${esc(note.createdAt)}</span>
+          </div>
+        </article>
+      `).join('');
+
+      container.querySelectorAll('[data-edit-note]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const note = notes.find(n => n.id === btn.dataset.editNote);
+          if (!note) return;
+          editingNoteId = note.id;
+          document.getElementById('note-title').value = note.title;
+          document.getElementById('note-body').value = note.body;
+          document.getElementById('note-category').value = note.category || 'Personal';
+          document.getElementById('note-form-mode').textContent = 'Note Edit Kar Rahe Hain';
+          document.getElementById('note-submit-label').textContent = 'Update Karein';
+          document.getElementById('cancel-edit-btn').classList.remove('hidden');
+          document.getElementById('note-title').focus();
+          renderNotes();
+        });
+      });
+
+      container.querySelectorAll('[data-delete-note]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.deleteNote;
+          if (editingNoteId === id) resetNoteForm();
+          notes = notes.filter(n => n.id !== id);
+          safeSave(STORAGE_KEY_NOTES, notes);
+          renderNotes();
+          showToast('Note delete ho gaya.');
+        });
+      });
+      lucide.createIcons();
+    }
+
+    document.getElementById('note-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const titleInput = document.getElementById('note-title');
+      const bodyInput = document.getElementById('note-body');
+      const title = titleInput.value.trim();
+      const body = bodyInput.value.trim();
+      if (!title || !body) return;
+
+      const category = document.getElementById('note-category').value || 'Personal';
+      const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      if (editingNoteId) {
+        notes = notes.map(n => n.id === editingNoteId ? { ...n, title, body, category, createdAt: today + ' (edited)' } : n);
+        safeSave(STORAGE_KEY_NOTES, notes);
+        resetNoteForm();
+        renderNotes();
+        showToast('Note update ho gaya!');
+      } else {
+        notes.unshift({
+          id: 'n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          title,
+          body,
+          category,
+          createdAt: today
+        });
+        safeSave(STORAGE_KEY_NOTES, notes);
+        resetNoteForm();
+        renderNotes();
+        showToast('Private note save ho gaya!');
+      }
+    });
+
+    document.querySelectorAll('.media-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeMediaFilter = btn.dataset.mediaFilter;
+        document.querySelectorAll('.media-filter-btn').forEach(b => {
+          const active = b.dataset.mediaFilter === activeMediaFilter;
+          b.className = active
+            ? 'media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white transition'
+            : 'media-filter-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition';
+        });
+        renderMedia();
+      });
+    });
+
+    // Render Media
+    function renderMedia() {
+      const container = document.getElementById('media-list');
+      document.getElementById('media-count').textContent = mediaItems.length;
+
+      const filteredMedia = activeMediaFilter === 'All'
+        ? mediaItems
+        : mediaItems.filter(m => (m.category || 'Personal') === activeMediaFilter);
+
+      if (filteredMedia.length === 0) {
+        container.innerHTML = `
+          <div class="sm:col-span-2 md:col-span-3 text-center py-10 text-slate-500 text-sm bg-slate-900/50 border border-slate-800/80 rounded-2xl">
+            ${mediaItems.length === 0 ? 'Abhi koi photo ya video add nahi ki gayi hai.' : 'Is folder me abhi koi photo ya video nahi hai.'}
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filteredMedia.map(item => `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+          <button type="button" data-open-media="${esc(item.id)}" class="aspect-video bg-slate-950 flex items-center justify-center overflow-hidden group relative cursor-pointer">
+            ${item.type.startsWith('video/')
+              ? `<video src="${item.url}" muted class="w-full h-full object-cover pointer-events-none"></video>
+                 <span class="absolute inset-0 bg-black/30 flex items-center justify-center text-white group-hover:bg-black/45 transition">
+                   <i data-lucide="play-circle" class="w-10 h-10"></i>
+                 </span>`
+              : `<img src="${item.url}" alt="${esc(item.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200">`
+            }
+          </button>
+          <div class="p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex flex-col"><button type="button" data-open-media="${esc(item.id)}" class="text-xs text-slate-300 hover:text-white truncate text-left">${esc(item.name)}</button><span class="text-[10px] text-indigo-300">${esc(item.category || "Personal")}</span></div>
+            <button type="button" data-delete-media="${esc(item.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="Remove">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('[data-open-media]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = mediaItems.find(m => m.id === btn.dataset.openMedia);
+          if (item) openLightbox(item);
+        });
+      });
+
+      container.querySelectorAll('[data-delete-media]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.deleteMedia;
+          const found = mediaItems.find(m => m.id === id);
+          if (found) URL.revokeObjectURL(found.url);
+          mediaItems = mediaItems.filter(m => m.id !== id);
+          renderMedia();
+          showToast('File remove ho gayi.');
+        });
+      });
+      lucide.createIcons();
+    }
+
+    document.getElementById('media-input').addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      const mediaCategory = document.getElementById('media-category').value || 'Personal';
+      files.forEach(file => {
+        if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) return;
+        mediaItems.unshift({
+          id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name: file.name,
+          type: file.type,
+          category: mediaCategory,
+          url: URL.createObjectURL(file)
+        });
+      });
+      e.target.value = '';
+      renderMedia();
+      showToast(`${files.length} file add ho gayi!`);
+    });
+
+    // Render Access List
+    function renderAccess() {
+      const container = document.getElementById('access-list');
+      document.getElementById('access-count').textContent = accessList.length;
+
+      if (accessList.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 text-slate-500 text-sm bg-slate-900/50 border border-slate-800/80 rounded-2xl">
+            Abhi kisi ko access nahi diya gaya hai — yeh vault sirf aapke liye private hai.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = accessList.map(person => `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-full bg-indigo-600/20 text-indigo-300 flex items-center justify-center text-sm font-semibold shrink-0">
+              ${esc(person.name.charAt(0).toUpperCase())}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-white truncate">${esc(person.name)}</p>
+              <p class="text-xs text-slate-400 truncate">${esc(person.email)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300">${esc(person.role)}</span>
+            <button data-remove-access="${esc(person.id)}" class="px-2.5 py-1.5 rounded-lg text-xs text-rose-400 hover:bg-rose-500/10 transition">
+              Remove
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('[data-remove-access]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.removeAccess;
+          accessList = accessList.filter(p => p.id !== id);
+          safeSave(STORAGE_KEY_ACCESS, accessList);
+          renderAccess();
+          showToast('Access hata diya gaya.');
+        });
+      });
+    }
+
+    document.getElementById('access-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('access-name');
+      const emailInput = document.getElementById('access-email');
+      const roleSelect = document.getElementById('access-role');
+      const name = nameInput.value.trim();
+      const email = emailInput.value.trim();
+      if (!name || !email) return;
+
+      accessList.push({
+        id: 'a-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        name,
+        email,
+        role: roleSelect.value
+      });
+      safeSave(STORAGE_KEY_ACCESS, accessList);
+      nameInput.value = '';
+      emailInput.value = '';
+      renderAccess();
+      showToast(`${name} ko demo access list me add kiya.`);
+    });
+
+    function renderAll() {
+      renderNotes();
+      renderMedia();
+      renderAccess();
+      lucide.createIcons();
+    }
+
+    // PIN Settings Modal logic
+    const settingsModal = document.getElementById('settings-modal');
+    const pinChangeError = document.getElementById('pin-change-error');
+
+    function closeSettings() {
+      settingsModal.classList.add('hidden');
+      document.getElementById('pin-change-form').reset();
+      pinChangeError.textContent = '';
+    }
+
+    document.getElementById('settings-btn').addEventListener('click', () => {
+      pinChangeError.textContent = '';
+      settingsModal.classList.remove('hidden');
+      lucide.createIcons();
+    });
+
+    document.getElementById('close-settings-btn').addEventListener('click', closeSettings);
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) closeSettings();
+    });
+
+    document.getElementById('pin-change-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cur = document.getElementById('current-pin-input').value.trim();
+      const next = document.getElementById('new-pin-input').value.trim();
+      const conf = document.getElementById('confirm-pin-input').value.trim();
+
+      if (cur !== vaultPin) {
+        pinChangeError.textContent = 'Purana PIN galat hai!';
+        return;
+      }
+      if (!/^\d{4}$/.test(next)) {
+        pinChangeError.textContent = 'Naya PIN sirf 4 digits ka hona chahiye.';
+        return;
+      }
+      if (next !== conf) {
+        pinChangeError.textContent = 'Dono naye PIN match nahi hue!';
+        return;
+      }
+
+      vaultPin = next;
+      safeSave(STORAGE_KEY_PIN, vaultPin);
+      document.getElementById('lock-hint').textContent = vaultPin === DEFAULT_PIN
+        ? 'Default PIN: 1234 (Settings se badal sakte hain)'
+        : 'Apna custom 4-digit PIN daal kar unlock karein.';
+      closeSettings();
+      showToast('Aapka naya PIN save ho gaya!');
+    });
+
+    // Full-Screen Media Lightbox logic
+    const lightboxModal = document.getElementById('lightbox-modal');
+    const lightboxContent = document.getElementById('lightbox-content');
+    const lightboxTitle = document.getElementById('lightbox-title');
+
+    function openLightbox(item) {
+      lightboxTitle.textContent = item.name;
+      if (item.type.startsWith('video/')) {
+        lightboxContent.innerHTML = `<video src="${item.url}" controls autoplay class="max-h-full max-w-full rounded-2xl shadow-2xl"></video>`;
+      } else {
+        lightboxContent.innerHTML = `<img src="${item.url}" alt="${esc(item.name)}" class="max-h-full max-w-full object-contain rounded-2xl shadow-2xl">`;
+      }
+      lightboxModal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeLightbox() {
+      lightboxModal.classList.add('hidden');
+      lightboxContent.innerHTML = '';
+    }
+
+    document.getElementById('close-lightbox-btn').addEventListener('click', closeLightbox);
+    lightboxModal.addEventListener('click', (e) => {
+      if (e.target === lightboxModal || e.target === lightboxContent) closeLightbox();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!lightboxModal.classList.contains('hidden')) closeLightbox();
+        if (!settingsModal.classList.contains('hidden')) closeSettings();
+        if (!privacyModal.classList.contains('hidden')) closePrivacy();
+      }
+    });
+
+    // Privacy Policy Modal logic
+    const privacyModal = document.getElementById('privacy-modal');
+    function closePrivacy() {
+      privacyModal.classList.add('hidden');
+    }
+    document.getElementById('privacy-btn').addEventListener('click', () => {
+      privacyModal.classList.remove('hidden');
+      lucide.createIcons();
+    });
+    document.getElementById('close-privacy-btn').addEventListener('click', closePrivacy);
+    privacyModal.addEventListener('click', (e) => {
+      if (e.target === privacyModal) closePrivacy();
+    });
+
+    // Boot icons on initial lock screen
+    lucide.createIcons();
+  </script>
+</body>
+</html>
