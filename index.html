@@ -889,5 +889,24 @@
     // Boot icons on initial lock screen
     lucide.createIcons();
   </script>
+<script>
+  async function checkAdminSwitch() {
+    try {
+      const res = await fetch("https://aarohan-gallery-default-rtdb.asia-southeast1.firebasedatabase.app/app_enabled.json?t=" + Date.now());
+      const status = await res.json();
+      if (status === false || status === "false") {
+        document.body.innerHTML = `
+          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#0b1020;color:#ffffff;font-family:sans-serif;text-align:center;padding:24px;">
+            <h2 style="margin-bottom:10px;">Aarohan Gallery</h2>
+            <p style="color:#94a3b8;font-size:15px;">App abhi maintenance par hai. Kripya thodi der baad try karein.</p>
+          </div>
+        `;
+      }
+    } catch (e) {
+      console.log("Offline mode");
+    }
+  }
+  checkAdminSwitch();
+</script>
 </body>
 </html>
