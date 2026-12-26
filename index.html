@@ -410,56 +410,68 @@
       try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
     }
 
-    // --- Built-in Subtle UI Sound Engine (Web Audio API) ---
+    // --- Built-in UI Sound Engine (Mobile Optimized) ---
     let soundEnabled = safeLoad(STORAGE_KEY_SOUND, true);
     let audioCtx = null;
 
-    function getAudioCtx() {
-      if (!audioCtx) {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) audioCtx = new Ctx();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    function unlockAudio() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
       return audioCtx;
     }
 
+    // Pehle touch par hi mobile audio unlock kar dega
+    ['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
+      document.addEventListener(ev, unlockAudio, { once: true, passive: true });
+    });
+
     function playSound(type) {
       if (!soundEnabled) return;
-      const ctx = getAudioCtx();
+      const ctx = unlockAudio();
       if (!ctx) return;
-      const now = ctx.currentTime;
 
-      const tone = (freq, dur, vol = 0.06, wave = 'sine', delay = 0) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(freq, now + delay);
-        gain.gain.setValueAtTime(0.0001, now + delay);
-        gain.gain.exponentialRampToValueAtTime(vol, now + delay + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + delay);
-        osc.stop(now + delay + dur + 0.02);
+      const run = () => {
+        const now = ctx.currentTime;
+        const tone = (freq, dur, vol = 0.22, wave = 'sine', delay = 0) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, now + delay);
+          gain.gain.setValueAtTime(0.001, now + delay);
+          gain.gain.linearRampToValueAtTime(vol, now + delay + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + delay);
+          osc.stop(now + delay + dur + 0.02);
+        };
+
+        if (type === 'tap') tone(620, 0.06, 0.18, 'triangle');
+        else if (type === 'tab') tone(520, 0.07, 0.16, 'triangle');
+        else if (type === 'unlock') {
+          tone(523.25, 0.14, 0.22, 'sine', 0);
+          tone(659.25, 0.16, 0.22, 'sine', 0.08);
+          tone(783.99, 0.26, 0.25, 'sine', 0.16);
+        } else if (type === 'lock') {
+          tone(440, 0.09, 0.2, 'triangle', 0);
+          tone(280, 0.14, 0.2, 'triangle', 0.07);
+        } else if (type === 'success') {
+          tone(587.33, 0.11, 0.2, 'sine', 0);
+          tone(880, 0.18, 0.22, 'sine', 0.08);
+        } else if (type === 'error') {
+          tone(210, 0.13, 0.22, 'sawtooth', 0);
+          tone(160, 0.18, 0.22, 'sawtooth', 0.11);
+        } else if (type === 'delete') {
+          tone(300, 0.1, 0.18, 'triangle', 0);
+        }
       };
 
-      if (type === 'tap') tone(520, 0.045, 0.04, 'sine');
-      else if (type === 'tab') tone(440, 0.05, 0.035, 'triangle');
-      else if (type === 'unlock') {
-        tone(523.25, 0.14, 0.06, 'sine', 0);
-        tone(659.25, 0.16, 0.06, 'sine', 0.08);
-        tone(783.99, 0.24, 0.07, 'sine', 0.16);
-      } else if (type === 'lock') {
-        tone(420, 0.08, 0.05, 'triangle', 0);
-        tone(280, 0.12, 0.05, 'triangle', 0.06);
-      } else if (type === 'success') {
-        tone(587.33, 0.1, 0.05, 'sine', 0);
-        tone(880, 0.16, 0.05, 'sine', 0.07);
-      } else if (type === 'error') {
-        tone(220, 0.12, 0.06, 'sawtooth', 0);
-        tone(175, 0.16, 0.06, 'sawtooth', 0.1);
-      } else if (type === 'delete') {
-        tone(300, 0.09, 0.04, 'sine', 0);
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(run).catch(() => {});
+      } else {
+        run();
       }
     }
 
@@ -476,9 +488,10 @@
       soundEnabled = !soundEnabled;
       safeSave(STORAGE_KEY_SOUND, soundEnabled);
       updateSoundToggleUI();
-      if (soundEnabled) playSound('tap');
+      if (soundEnabled) playSound('success');
     });
     updateSoundToggleUI();
+
 
     function showToast(message) {
       const toast = document.getElementById('toast');
