@@ -1,6 +1,6 @@
 {
-  "name": "Aarohan Gallery",
-  "short_name": "Aarohan Gallery",
+  "name": "Private Gallery",
+  "short_name": "Private Gallery",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0b1020",
