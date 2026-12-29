@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Private-gallery-v1';
+const CACHE_NAME = 'private-gallery-v1';
 const ASSETS = [
   './',
   './index.html',
